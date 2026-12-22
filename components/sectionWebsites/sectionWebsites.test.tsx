@@ -254,13 +254,14 @@ describe("SectionWebsites", () => {
       expect(countBindings()).toMatchObject({ pointer: 0, scroll: 0 });
     });
 
-    it("binds one delegated pointer listener and one passive scroll listener on a fine pointer", () => {
+    it("binds one delegated pointer listener and only passive scroll listeners on a fine pointer", () => {
       mockMatchMedia(FINE_POINTER);
 
       expect(countBindings()).toEqual({
         pointer: 1,
-        scroll: 1,
-        scrollOptions: [{ passive: true }],
+        // One for the hologram's pause, one for the stack depth.
+        scroll: 2,
+        scrollOptions: [{ passive: true }, { passive: true }],
       });
     });
   });
@@ -291,7 +292,7 @@ describe("SectionWebsites", () => {
       expect(first).toHaveAttribute("data-depth");
       expect(first).toHaveAttribute("data-covered");
 
-      // Not covered: no inline depth, no filter layer.
+      // Not covered: no inline depth, no extra layer.
       expect(second.style.getPropertyValue("--s")).toBe("");
       expect(second).not.toHaveAttribute("data-depth");
       expect(second).not.toHaveAttribute("data-covered");
@@ -378,11 +379,18 @@ describe("SectionWebsites", () => {
       expect(websiteStyles).toMatch(/--hologram-tilt-max: 2\.5deg;/);
     });
 
-    it("keeps the stack depth on scale and filter, never on transform", () => {
+    it("keeps the stack depth on scale and a composited veil, never on transform or filter", () => {
       const depthRule = websiteStyles.match(/^\.card\[data-depth\] \{([\s\S]*?)^\}/m)?.[1];
       expect(depthRule).toMatch(/scale: var\(--s, 1\);/);
-      expect(depthRule).toMatch(/filter: brightness\(var\(--b, 1\)\);/);
-      expect(depthRule).not.toMatch(/transform/);
+      expect(depthRule).toMatch(/will-change: scale;/);
+      expect(depthRule).not.toMatch(/transform|filter/);
+      expect(websiteStyles).toMatch(
+        /^\.card\[data-depth\] \.cardContent::after \{[^}]*opacity: calc\(1 - var\(--b, 1\)\);[^}]*will-change: opacity;/m
+      );
+    });
+
+    it("never starts a capture scroll while the page scrolls", () => {
+      expect(websiteStyles).toMatch(/\.stack:not\(\[data-scrolling\]\) \.card:hover \.shot/);
     });
 
     it("switches the hologram off on a covered card and unsticks a tall one", () => {
@@ -396,7 +404,10 @@ describe("SectionWebsites", () => {
     it("raises a focused card above the stack, at full size", () => {
       expect(websiteStyles).toMatch(/\.card:focus-within \{[^}]*z-index: 1;/);
       expect(websiteStyles).toMatch(
-        /\.card\[data-depth\]:focus-within \{[^}]*scale: none;[^}]*filter: none;/
+        /\.card\[data-depth\]:focus-within \{[^}]*scale: none;/
+      );
+      expect(websiteStyles).toMatch(
+        /\.card\[data-depth\]:focus-within \.cardContent::after \{[^}]*opacity: 0;/
       );
     });
 
@@ -405,7 +416,7 @@ describe("SectionWebsites", () => {
         /^@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)^\}/m
       )?.[1];
       expect(reducedMotionBlock).toMatch(/scale: none;/);
-      expect(reducedMotionBlock).toMatch(/filter: none;/);
+      expect(reducedMotionBlock).toMatch(/\.cardContent::after \{\s*opacity: 0;/);
 
       // Every capture scroll and phone drift sits in a no-preference block.
       const outsideMotionBlocks = websiteStyles.replace(

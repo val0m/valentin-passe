@@ -144,6 +144,25 @@
 		&:focus-within {
 			border-color: color-mix(in srgb, var(--color-accent-on-dark) 34%, transparent);
 		}
+
+		/*
+		  While the page scrolls (`data-scrolling`, set by usePointerHologram),
+		  cards passing under a still pointer stay unlit: lighting each one in turn
+		  repaints it on every frame. Declared after the hover rules: same
+		  specificity, so it wins.
+		*/
+		[data-scrolling] & {
+			border-color: var(--color-on-dark-border);
+		}
+
+		[data-scrolling] &::before {
+			opacity: 0;
+		}
+
+		[data-scrolling] &::after {
+			opacity: 0;
+			animation-play-state: paused;
+		}
 	}
 
 	/* Declared after the fine-pointer block: same specificity, so it wins. */

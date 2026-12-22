@@ -81,13 +81,30 @@
 
 /*
   Stack depth, written by useStackDepth only while a card is being covered.
-  It lives on `scale` / `filter`, never `transform`, so it composes with the
-  tilt instead of overwriting it. Gated on the attribute so resting cards keep
-  no filter (and no extra compositing layer).
+  It lives on `scale` and on a black veil, never `transform`, so it composes
+  with the tilt instead of overwriting it. Both are promoted to the compositor:
+  the card is rasterized once, then scaled and dimmed without a repaint per
+  scroll frame. A `brightness()` filter gives the same dimming but reprocesses
+  the whole card each time. Gated on the attribute so resting cards keep no
+  extra compositing layer.
 */
 .card[data-depth] {
 	scale: var(--s, 1);
-	filter: brightness(var(--b, 1));
+	will-change: scale;
+}
+
+.card[data-depth] .cardContent::after {
+	content: "";
+	position: absolute;
+	/* Covers the card's 1px border too. */
+	inset: -1px;
+	/* Above the phone and its camera island. */
+	z-index: 3;
+	border-radius: var(--radius-xl);
+	background: #000;
+	opacity: calc(1 - var(--b, 1));
+	pointer-events: none;
+	will-change: opacity;
 }
 
 /* Taller than the room under its sticky offset: back in the flow, fully readable. */
@@ -123,7 +140,10 @@
 
 .card[data-depth]:focus-within {
 	scale: none;
-	filter: none;
+}
+
+.card[data-depth]:focus-within .cardContent::after {
+	opacity: 0;
 }
 
 .cardContent {
@@ -404,7 +424,8 @@
 }
 
 @media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
-	.card:hover .shot {
+	/* Not while scrolling: a card merely passing under the pointer stays still. */
+	.stack:not([data-scrolling]) .card:hover .shot {
 		object-position: 50% 100%;
 		transition-duration: 9s;
 		transition-timing-function: cubic-bezier(0.45, 0, 0.3, 1);
@@ -425,7 +446,10 @@
 	/* The stack stays; its depth does not. */
 	.card[data-depth] {
 		scale: none;
-		filter: none;
+	}
+
+	.card[data-depth] .cardContent::after {
+		opacity: 0;
 	}
 
 	.disclosure::after {
