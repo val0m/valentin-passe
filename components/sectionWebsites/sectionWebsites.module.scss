@@ -424,11 +424,23 @@
 }
 
 @media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
-	/* Not while scrolling: a card merely passing under the pointer stays still. */
-	.stack:not([data-scrolling]) .card:hover .shot {
+	.card:hover .shot {
 		object-position: 50% 100%;
 		transition-duration: 9s;
 		transition-timing-function: cubic-bezier(0.45, 0, 0.3, 1);
+	}
+
+	/*
+	  Freezes every capture where it is while the page scrolls: a transition that
+	  never leaves its delay holds its starting value. Without it a capture would
+	  either start under a passing pointer or rewind on each turn of the wheel.
+	  The target must differ from both 0 and 100 %, so that settling always counts
+	  as a change and replaces this transition instead of leaving it stuck.
+	  Declared after the hover and focus rules: same specificity, so it wins.
+	*/
+	.stack[data-scrolling] .shot {
+		object-position: 50% 0.01%;
+		transition: object-position 1s 86400s;
 	}
 
 	/* Depth: the phone drifts against the tilt, as if floating above the browser. */

@@ -389,8 +389,13 @@ describe("SectionWebsites", () => {
       );
     });
 
-    it("never starts a capture scroll while the page scrolls", () => {
-      expect(websiteStyles).toMatch(/\.stack:not\(\[data-scrolling\]\) \.card:hover \.shot/);
+    it("freezes the captures while the page scrolls, declared after the hover rule", () => {
+      expect(websiteStyles).toMatch(
+        /\.stack\[data-scrolling\] \.shot \{\s*object-position: 50% 0\.01%;\s*transition: object-position 1s 86400s;/
+      );
+      expect(websiteStyles.indexOf(".stack[data-scrolling] .shot")).toBeGreaterThan(
+        websiteStyles.indexOf(".card:hover .shot")
+      );
     });
 
     it("switches the hologram off on a covered card and unsticks a tall one", () => {
