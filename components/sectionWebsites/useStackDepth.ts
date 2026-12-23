@@ -43,7 +43,7 @@ function clearDepth(card: HTMLElement): void {
  *    passive scroll listener coalesced into a `requestAnimationFrame`, and never
  *    bound under `prefers-reduced-motion: reduce` nor on coarse pointers.
  *
- * Depth is written to `scale` / `filter` by the stylesheet, never `transform`,
+ * Depth is applied to `scale` and a black veil by the stylesheet, never `transform`,
  * so it composes with the tilt usePointerHologram drives on the same cards.
  */
 export function useStackDepth(stackRef: RefObject<HTMLElement | null>): void {

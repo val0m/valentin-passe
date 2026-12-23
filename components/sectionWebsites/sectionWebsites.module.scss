@@ -81,13 +81,30 @@
 
 /*
   Stack depth, written by useStackDepth only while a card is being covered.
-  It lives on `scale` / `filter`, never `transform`, so it composes with the
-  tilt instead of overwriting it. Gated on the attribute so resting cards keep
-  no filter (and no extra compositing layer).
+  It lives on `scale` and on a black veil, never `transform`, so it composes
+  with the tilt instead of overwriting it. Both are promoted to the compositor:
+  the card is rasterized once, then scaled and dimmed without a repaint per
+  scroll frame. A `brightness()` filter gives the same dimming but reprocesses
+  the whole card each time. Gated on the attribute so resting cards keep no
+  extra compositing layer.
 */
 .card[data-depth] {
 	scale: var(--s, 1);
-	filter: brightness(var(--b, 1));
+	will-change: scale;
+}
+
+.card[data-depth] .cardContent::after {
+	content: "";
+	position: absolute;
+	/* Covers the card's 1px border too. */
+	inset: -1px;
+	/* Above the phone and its camera island. */
+	z-index: 3;
+	border-radius: var(--radius-xl);
+	background: #000;
+	opacity: calc(1 - var(--b, 1));
+	pointer-events: none;
+	will-change: opacity;
 }
 
 /* Taller than the room under its sticky offset: back in the flow, fully readable. */
@@ -123,7 +140,10 @@
 
 .card[data-depth]:focus-within {
 	scale: none;
-	filter: none;
+}
+
+.card[data-depth]:focus-within .cardContent::after {
+	opacity: 0;
 }
 
 .cardContent {
@@ -410,6 +430,19 @@
 		transition-timing-function: cubic-bezier(0.45, 0, 0.3, 1);
 	}
 
+	/*
+	  Freezes every capture where it is while the page scrolls: a transition that
+	  never leaves its delay holds its starting value. Without it a capture would
+	  either start under a passing pointer or rewind on each turn of the wheel.
+	  The target must differ from both 0 and 100 %, so that settling always counts
+	  as a change and replaces this transition instead of leaving it stuck.
+	  Declared after the hover and focus rules: same specificity, so it wins.
+	*/
+	.stack[data-scrolling] .shot {
+		object-position: 50% 0.01%;
+		transition: object-position 1s 86400s;
+	}
+
 	/* Depth: the phone drifts against the tilt, as if floating above the browser. */
 	.phone {
 		translate: calc(var(--tilt-x, 0) * -18px) calc(var(--tilt-y, 0) * -14px);
@@ -425,7 +458,10 @@
 	/* The stack stays; its depth does not. */
 	.card[data-depth] {
 		scale: none;
-		filter: none;
+	}
+
+	.card[data-depth] .cardContent::after {
+		opacity: 0;
 	}
 
 	.disclosure::after {

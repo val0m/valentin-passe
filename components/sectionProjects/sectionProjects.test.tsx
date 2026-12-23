@@ -4,6 +4,7 @@ import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { SectionProjects } from "./sectionProjects";
 import { getPortfolioContent } from "../../content/portfolioContent";
+import { SCROLL_SETTLE_MS } from "./usePointerHologram";
 import {
   FINE_POINTER,
   NO_PREFERENCE,
@@ -366,6 +367,77 @@ describe("SectionProjects", () => {
     });
   });
 
+  describe("pointer hologram while scrolling", () => {
+    // Fake timers drive requestAnimationFrame too: one frame every 16 ms.
+    const FRAME_MS = 16;
+
+    beforeEach(() => {
+      mockMatchMedia(FINE_POINTER);
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+      // jsdom has no elementFromPoint: drop the one a test installed.
+      Reflect.deleteProperty(document, "elementFromPoint");
+    });
+
+    function setRect(card: HTMLElement) {
+      jest.spyOn(card, "getBoundingClientRect").mockReturnValue({
+        left: 0,
+        top: 0,
+        width: 200,
+        height: 100,
+      } as DOMRect);
+    }
+
+    it("pauses during the scroll, then lights the card now under the pointer", () => {
+      render(<SectionProjects locale="fr" />);
+      const [first, second] = Array.from(
+        document.querySelectorAll<HTMLElement>("[data-hologram-card]")
+      );
+      const grid = first.parentElement as HTMLElement;
+      [first, second].forEach(setRect);
+      document.elementFromPoint = () => second;
+
+      firePointer(first, "pointermove", { clientX: 50, clientY: 50, pointerType: "mouse" });
+      jest.advanceTimersByTime(FRAME_MS);
+      expect(first.style.getPropertyValue("--mx")).toBe("25.00%");
+
+      fireEvent.scroll(window);
+      expect(grid).toHaveAttribute("data-scrolling");
+      expect(first.style.getPropertyValue("--mx")).toBe("");
+
+      // Moves are remembered, not painted.
+      firePointer(first, "pointermove", { clientX: 150, clientY: 50, pointerType: "mouse" });
+      expect(first.style.getPropertyValue("--mx")).toBe("");
+
+      // Each scroll event pushes the end back.
+      jest.advanceTimersByTime(SCROLL_SETTLE_MS - 1);
+      fireEvent.scroll(window);
+      jest.advanceTimersByTime(SCROLL_SETTLE_MS - 1);
+      expect(grid).toHaveAttribute("data-scrolling");
+
+      jest.advanceTimersByTime(1);
+      expect(grid).not.toHaveAttribute("data-scrolling");
+      jest.advanceTimersByTime(FRAME_MS);
+      expect(first.style.getPropertyValue("--mx")).toBe("");
+      expect(second.style.getPropertyValue("--mx")).toBe("75.00%");
+    });
+
+    it("lights nothing after a scroll when the pointer is outside the grid", () => {
+      render(<SectionProjects locale="fr" />);
+      const card = firstCard();
+      setRect(card);
+      document.elementFromPoint = () => card;
+
+      fireEvent.scroll(window);
+      jest.advanceTimersByTime(SCROLL_SETTLE_MS + FRAME_MS);
+
+      expect(card.style.getPropertyValue("--mx")).toBe("");
+    });
+  });
+
   /*
    * The CSS half of the guardrails. jsdom loads no stylesheet — CSS-module
    * classes are mapped to their own name by identity-obj-proxy — so
@@ -407,6 +479,16 @@ describe("SectionProjects", () => {
       expect(finePointerBlock).toMatch(/\* -1 \* var\(--hologram-tilt-max, 6deg\)/);
       expect(finePointerBlock).toMatch(/\* var\(--hologram-tilt-max, 6deg\)/);
       expect(hologramStyles.match(/transform: perspective\(/g)).toHaveLength(1);
+    });
+
+    it("keeps cards unlit while the page scrolls, declared after the hover rules", () => {
+      expect(finePointerBlock).toMatch(/\[data-scrolling\] &::before \{\s*opacity: 0;/);
+      expect(finePointerBlock).toMatch(
+        /\[data-scrolling\] &::after \{\s*opacity: 0;\s*animation-play-state: paused;/
+      );
+      expect(finePointerBlock?.indexOf("[data-scrolling]")).toBeGreaterThan(
+        finePointerBlock?.lastIndexOf("&:hover") ?? Infinity
+      );
     });
 
     it("never uses --color-accent for text on the dark band", () => {
